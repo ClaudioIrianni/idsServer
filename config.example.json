@@ -1,0 +1,26 @@
+{
+  "interface": "eth0",
+  "packet_filter": "",
+  "sensitivity": "medium",
+  "rules_file": "rules.json",
+  "alert_file": "alerts.log",
+  "log_file": "ids.log",
+  "log_level": "INFO",
+  "email": {
+    "enabled": false,
+    "smtp_server": "smtp.gmail.com",
+    "smtp_port": 587,
+    "username": "",
+    "password": "",
+    "from": "",
+    "to": []
+  }
+}
+
+
+
+
+
+
+
+

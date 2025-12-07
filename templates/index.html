@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema IDS - Monitor de Tráfico</title>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #333;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .header {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .header h1 {
+            color: #667eea;
+            font-size: 28px;
+        }
+
+        .status {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .status-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #ccc;
+            animation: pulse 2s infinite;
+        }
+
+        .status-indicator.running {
+            background: #10b981;
+        }
+
+        .status-indicator.stopped {
+            background: #ef4444;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+        }
+
+        button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all 0.3s;
+        }
+
+        .btn-start {
+            background: #10b981;
+            color: white;
+        }
+
+        .btn-start:hover {
+            background: #059669;
+        }
+
+        .btn-stop {
+            background: #ef4444;
+            color: white;
+        }
+
+        .btn-stop:hover {
+            background: #dc2626;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .stat-card {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        .stat-card h3 {
+            color: #666;
+            font-size: 14px;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .stat-value {
+            font-size: 32px;
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        .main-content {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .panel {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        .panel h2 {
+            color: #667eea;
+            margin-bottom: 15px;
+            font-size: 20px;
+        }
+
+        .packet-list {
+            max-height: 400px;
+            overflow-y: auto;
+        }
+
+        .packet-item {
+            padding: 10px;
+            border-bottom: 1px solid #eee;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+        }
+
+        .packet-item:hover {
+            background: #f5f5f5;
+        }
+
+        .packet-header {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 5px;
+        }
+
+        .packet-time {
+            color: #999;
+            font-size: 11px;
+        }
+
+        .packet-info {
+            color: #666;
+        }
+
+        .alert-item {
+            padding: 12px;
+            border-left: 4px solid #ef4444;
+            margin-bottom: 10px;
+            background: #fef2f2;
+            border-radius: 5px;
+        }
+
+        .alert-item.medium {
+            border-left-color: #f59e0b;
+            background: #fffbeb;
+        }
+
+        .alert-item.low {
+            border-left-color: #3b82f6;
+            background: #eff6ff;
+        }
+
+        .alert-header {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 5px;
+        }
+
+        .alert-type {
+            font-weight: bold;
+            color: #ef4444;
+        }
+
+        .alert-severity {
+            padding: 2px 8px;
+            border-radius: 3px;
+            font-size: 11px;
+            text-transform: uppercase;
+        }
+
+        .alert-severity.high {
+            background: #fee2e2;
+            color: #991b1b;
+        }
+
+        .alert-severity.medium {
+            background: #fef3c7;
+            color: #92400e;
+        }
+
+        .alert-severity.low {
+            background: #dbeafe;
+            color: #1e40af;
+        }
+
+        .alert-description {
+            color: #666;
+            font-size: 13px;
+            margin-top: 5px;
+        }
+
+        .chart-container {
+            position: relative;
+            height: 300px;
+            margin-top: 20px;
+        }
+
+        .alerts-list {
+            max-height: 500px;
+            overflow-y: auto;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 40px;
+            color: #999;
+        }
+
+        @media (max-width: 968px) {
+            .main-content {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div>
+                <h1>🛡️ Sistema IDS - Monitor de Tráfico</h1>
+                <div class="status">
+                    <span class="status-indicator" id="statusIndicator"></span>
+                    <span id="statusText">Detenido - Haz clic en "Iniciar" para comenzar el monitoreo</span>
+                </div>
+            </div>
+            <div class="controls">
+                <button class="btn-start" onclick="startIDS()">▶ Iniciar Monitoreo</button>
+                <button class="btn-stop" onclick="stopIDS()">⏹ Detener</button>
+            </div>
+        </div>
+
+        <div class="stats-grid">
+            <div class="stat-card">
+                <h3>Paquetes Analizados</h3>
+                <div class="stat-value" id="packetsAnalyzed">0</div>
+            </div>
+            <div class="stat-card">
+                <h3>Amenazas Detectadas</h3>
+                <div class="stat-value" id="threatsDetected">0</div>
+            </div>
+            <div class="stat-card">
+                <h3>Paquetes/segundo</h3>
+                <div class="stat-value" id="packetsPerSecond">0</div>
+            </div>
+            <div class="stat-card">
+                <h3>Tiempo Activo</h3>
+                <div class="stat-value" id="uptime" style="font-size: 24px;">00:00:00</div>
+            </div>
+        </div>
+
+        <div class="main-content">
+            <div class="panel">
+                <h2>📊 Gráfico de Tráfico</h2>
+                <div class="chart-container">
+                    <canvas id="trafficChart"></canvas>
+                </div>
+            </div>
+
+            <div class="panel">
+                <h2>🚨 Alertas Recientes</h2>
+                <div class="alerts-list" id="alertsList">
+                    <div class="empty-state">No hay alertas aún</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <h2>📦 Paquetes Recientes</h2>
+            <div class="packet-list" id="packetList">
+                <div class="empty-state">No hay paquetes capturados aún</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Inicializar Socket.IO
+        const socket = io();
+
+        // Estado
+        let trafficChart = null;
+        let statsData = {
+            labels: [],
+            packets: [],
+            threats: []
+        };
+
+        // Inicializar gráfico
+        function initChart() {
+            const ctx = document.getElementById('trafficChart').getContext('2d');
+            trafficChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: statsData.labels,
+                    datasets: [
+                        {
+                            label: 'Paquetes/segundo',
+                            data: statsData.packets,
+                            borderColor: '#667eea',
+                            backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                            tension: 0.4,
+                            fill: true,
+                            pointRadius: 0,
+                            pointHoverRadius: 4
+                        },
+                        {
+                            label: 'Total Amenazas',
+                            data: statsData.threats,
+                            borderColor: '#ef4444',
+                            backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                            tension: 0.4,
+                            fill: true,
+                            pointRadius: 0,
+                            pointHoverRadius: 4,
+                            yAxisID: 'y1'
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        intersect: false,
+                        mode: 'index'
+                    },
+                    plugins: {
+                        legend: {
+                            display: true,
+                            position: 'top'
+                        },
+                        tooltip: {
+                            enabled: true
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: {
+                                display: true,
+                                text: 'Paquetes/segundo'
+                            },
+                            position: 'left',
+                            ticks: {
+                                stepSize: 1
+                            }
+                        },
+                        y1: {
+                            beginAtZero: true,
+                            title: {
+                                display: true,
+                                text: 'Total Amenazas'
+                            },
+                            position: 'right',
+                            grid: {
+                                drawOnChartArea: false
+                            }
+                        },
+                        x: {
+                            display: true,
+                            title: {
+                                display: true,
+                                text: 'Tiempo'
+                            },
+                            ticks: {
+                                maxTicksLimit: 10
+                            }
+                        }
+                    },
+                    animation: {
+                        duration: 0
+                    }
+                }
+            });
+        }
+
+        // Actualizar estadísticas
+        function updateStats(stats) {
+            document.getElementById('packetsAnalyzed').textContent = stats.packets_analyzed || 0;
+            document.getElementById('threatsDetected').textContent = stats.threats_detected || 0;
+            document.getElementById('packetsPerSecond').textContent = stats.packets_per_second || 0;
+            if (stats.uptime) {
+                document.getElementById('uptime').textContent = stats.uptime;
+            }
+        }
+
+        // Agregar paquete a la lista
+        function addPacket(packet) {
+            const packetList = document.getElementById('packetList');
+            
+            // Remover empty state si existe
+            const emptyState = packetList.querySelector('.empty-state');
+            if (emptyState) {
+                emptyState.remove();
+            }
+
+            const packetItem = document.createElement('div');
+            packetItem.className = 'packet-item';
+            
+            const time = new Date(packet.timestamp).toLocaleTimeString();
+            const source = packet.source || 'N/A';
+            const dest = packet.destination || 'N/A';
+            const sport = packet.source_port || '';
+            const dport = packet.destination_port || '';
+            const protocol = packet.protocol || '';
+            const size = packet.size || 0;
+
+            packetItem.innerHTML = `
+                <div class="packet-header">
+                    <span class="packet-time">${time}</span>
+                    <span>${size} bytes</span>
+                </div>
+                <div class="packet-info">
+                    ${source}:${sport} → ${dest}:${dport} [${protocol}]
+                </div>
+            `;
+
+            packetList.insertBefore(packetItem, packetList.firstChild);
+
+            // Limitar a 100 paquetes
+            while (packetList.children.length > 100) {
+                packetList.removeChild(packetList.lastChild);
+            }
+        }
+
+        // Agregar alerta
+        function addAlert(alertData) {
+            const alertsList = document.getElementById('alertsList');
+            
+            // Remover empty state si existe
+            const emptyState = alertsList.querySelector('.empty-state');
+            if (emptyState) {
+                emptyState.remove();
+            }
+
+            const threat = alertData.threat;
+            const severity = threat.severity || 'medium';
+            const time = new Date(alertData.timestamp).toLocaleTimeString();
+
+            const alertItem = document.createElement('div');
+            alertItem.className = `alert-item ${severity}`;
+            alertItem.innerHTML = `
+                <div class="alert-header">
+                    <span class="alert-type">${threat.type || 'Unknown'}</span>
+                    <span class="alert-severity ${severity}">${severity}</span>
+                </div>
+                <div class="alert-description">${threat.description || 'Sin descripción'}</div>
+                <div style="font-size: 11px; color: #999; margin-top: 5px;">${time}</div>
+            `;
+
+            alertsList.insertBefore(alertItem, alertsList.firstChild);
+
+            // Limitar a 50 alertas
+            while (alertsList.children.length > 50) {
+                alertsList.removeChild(alertsList.lastChild);
+            }
+        }
+
+        // Actualizar estado
+        function updateStatus(status) {
+            const indicator = document.getElementById('statusIndicator');
+            const statusText = document.getElementById('statusText');
+            
+            if (status.running) {
+                indicator.className = 'status-indicator running';
+                statusText.textContent = `Ejecutando - ${status.interface}`;
+            } else {
+                indicator.className = 'status-indicator stopped';
+                statusText.textContent = 'Detenido';
+            }
+        }
+
+        // Iniciar IDS
+        async function startIDS() {
+            try {
+                console.log('Iniciando IDS...');
+                const response = await fetch('/api/start', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({})
+                });
+                const data = await response.json();
+                console.log('Respuesta del servidor:', data);
+                
+                if (data.status === 'started') {
+                    console.log('IDS iniciado correctamente');
+                    // Verificar estado inmediatamente y luego periódicamente
+                    await checkStatus();
+                    
+                    // Verificar estado cada 500ms hasta que esté corriendo
+                    let attempts = 0;
+                    const maxAttempts = 20; // 10 segundos máximo
+                    const checkInterval = setInterval(async () => {
+                        attempts++;
+                        const status = await checkStatus();
+                        console.log(`Intento ${attempts}: Estado =`, status);
+                        
+                        if (status && status.running) {
+                            console.log('IDS está ejecutándose correctamente');
+                            clearInterval(checkInterval);
+                        } else if (attempts >= maxAttempts) {
+                            console.warn('Timeout esperando que IDS inicie');
+                            clearInterval(checkInterval);
+                        }
+                    }, 500);
+                } else if (data.status === 'already_running') {
+                    alert('El IDS ya está en ejecución');
+                    checkStatus();
+                } else if (data.status === 'error') {
+                    alert('Error al iniciar IDS: ' + (data.message || 'Error desconocido'));
+                    console.error('Error:', data);
+                }
+            } catch (error) {
+                console.error('Error al iniciar IDS:', error);
+                alert('Error al iniciar IDS: ' + error.message);
+            }
+        }
+
+        // Detener IDS
+        async function stopIDS() {
+            try {
+                const response = await fetch('/api/stop', {
+                    method: 'POST'
+                });
+                const data = await response.json();
+                if (data.status === 'stopped') {
+                    alert('IDS detenido');
+                    checkStatus();
+                }
+            } catch (error) {
+                console.error('Error al detener IDS:', error);
+                alert('Error al detener IDS');
+            }
+        }
+
+        // Verificar estado
+        async function checkStatus() {
+            try {
+                const response = await fetch('/api/status');
+                const status = await response.json();
+                updateStatus(status);
+                return status;
+            } catch (error) {
+                console.error('Error al verificar estado:', error);
+                return null;
+            }
+        }
+
+        // Eventos WebSocket
+        socket.on('connect', () => {
+            console.log('Conectado al servidor');
+            checkStatus();
+            loadInitialData();
+        });
+
+        socket.on('stats_update', (stats) => {
+            updateStats(stats);
+            
+            // Actualizar gráfico
+            const now = new Date().toLocaleTimeString();
+            statsData.labels.push(now);
+            statsData.packets.push(stats.packets_per_second || 0);
+            // Usar el total de amenazas para el gráfico
+            statsData.threats.push(stats.threats_detected || 0);
+            
+            // Limitar a 60 puntos (último minuto)
+            if (statsData.labels.length > 60) {
+                statsData.labels.shift();
+                statsData.packets.shift();
+                statsData.threats.shift();
+            }
+            
+            if (trafficChart) {
+                trafficChart.update('none'); // Actualizar sin animación para mejor rendimiento
+            }
+        });
+
+        socket.on('new_packet', (packet) => {
+            addPacket(packet);
+        });
+
+        socket.on('new_alert', (alertData) => {
+            addAlert(alertData);
+        });
+
+        socket.on('ids_error', (errorData) => {
+            console.error('Error en IDS:', errorData);
+            alert('Error en IDS: ' + errorData.message);
+            updateStatus({running: false, interface: 'N/A'});
+        });
+
+        socket.on('ids_status', (statusData) => {
+            console.log('Estado IDS:', statusData);
+            if (statusData.status === 'warning') {
+                console.warn('Advertencia:', statusData.message);
+            }
+        });
+
+        socket.on('monitor_cleared', () => {
+            console.log('Monitor limpiado');
+            
+            // Limpiar datos
+            statsData.labels = [];
+            statsData.packets = [];
+            statsData.threats = [];
+            if (trafficChart) {
+                trafficChart.update();
+            }
+            
+            // Limpiar UI
+            document.getElementById('packetsAnalyzed').textContent = '0';
+            document.getElementById('threatsDetected').textContent = '0';
+            document.getElementById('packetsPerSecond').textContent = '0';
+            document.getElementById('uptime').textContent = '00:00:00';
+            
+            document.getElementById('packetList').innerHTML = '<div class="empty-state">No hay paquetes capturados aún</div>';
+            document.getElementById('alertsList').innerHTML = '<div class="empty-state">No hay alertas aún</div>';
+        });
+
+        // Cargar datos iniciales
+        async function loadInitialData() {
+            try {
+                // Cargar estadísticas
+                const statsResponse = await fetch('/api/stats');
+                const stats = await statsResponse.json();
+                updateStats(stats);
+
+                // Cargar alertas
+                const alertsResponse = await fetch('/api/alerts?limit=20');
+                const alerts = await alertsResponse.json();
+                alerts.reverse().forEach(alert => addAlert(alert));
+
+                // Cargar paquetes
+                const packetsResponse = await fetch('/api/packets?limit=50');
+                const packets = await packetsResponse.json();
+                packets.reverse().forEach(packet => addPacket(packet));
+            } catch (error) {
+                console.error('Error al cargar datos iniciales:', error);
+            }
+        }
+
+        // Inicializar
+        initChart();
+        checkStatus();
+        setInterval(checkStatus, 5000); // Verificar estado cada 5 segundos
+    </script>
+</body>
+</html>
+

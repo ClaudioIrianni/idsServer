@@ -1,0 +1,8 @@
+__pycache__/
+*.log
+.venv/
+config.json
+STOP_CALLED.txt
+kill_port_5000.bat
+ids_web_server_v2.py
+server_debug_*.log

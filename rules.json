@@ -1,0 +1,85 @@
+{
+  "rules": [
+    {
+      "id": "port_scan",
+      "name": "Detección de Port Scan",
+      "type": "port_scan",
+      "sensitivity": "medium",
+      "enabled": true,
+      "conditions": {
+        "protocol": "TCP",
+        "flags": ["SYN"],
+        "threshold": 10
+      },
+      "description": "Múltiples intentos de conexión SYN desde la misma IP"
+    },
+    {
+      "id": "syn_flood",
+      "name": "Ataque SYN Flood",
+      "type": "syn_flood",
+      "sensitivity": "high",
+      "enabled": true,
+      "conditions": {
+        "protocol": "TCP",
+        "flags": ["SYN"],
+        "threshold": 50,
+        "time_window": 5
+      },
+      "description": "Ataque de denegación de servicio SYN Flood"
+    },
+    {
+      "id": "suspicious_port",
+      "name": "Puerto Sospechoso",
+      "type": "suspicious_port",
+      "sensitivity": "medium",
+      "enabled": true,
+      "conditions": {
+        "suspicious_ports": [4444, 31337, 12345, 54321]
+      },
+      "description": "Tráfico hacia puertos comúnmente usados por malware"
+    },
+    {
+      "id": "icmp_flood",
+      "name": "Ataque ICMP Flood",
+      "type": "icmp_flood",
+      "sensitivity": "high",
+      "enabled": true,
+      "conditions": {
+        "protocol": "ICMP",
+        "threshold": 100,
+        "time_window": 5
+      },
+      "description": "Ataque de inundación ICMP"
+    },
+    {
+      "id": "arp_spoofing",
+      "name": "ARP Spoofing",
+      "type": "arp_spoofing",
+      "sensitivity": "high",
+      "enabled": true,
+      "conditions": {
+        "protocol": "ARP"
+      },
+      "description": "Posible intento de ARP spoofing detectado"
+    },
+    {
+      "id": "large_packet",
+      "name": "Paquete Anormalmente Grande",
+      "type": "large_packet",
+      "sensitivity": "low",
+      "enabled": true,
+      "conditions": {
+        "min_size": 1500
+      },
+      "description": "Paquete excepcionalmente grande detectado"
+    }
+  ]
+}
+
+
+
+
+
+
+
+
